@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crime City Life: Daytime Chase & Missions</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/PointerLockControls.js"></script>
+    <style>
+        /* Custom CSS for a bright, daytime game look */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Inter', sans-serif;
+            color: #1a1a1a;
+        }
+        canvas {
+            display: block;
+        }
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            padding: 10px 15px;
+            background: rgba(255, 255, 255, 0.9);
+            border: 2px solid #333;
+            border-radius: 8px;
+            font-size: 14px;
+            z-index: 10;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        .hud-line {
+            margin-bottom: 5px;
+        }
+        .value {
+            font-weight: bold;
+        }
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            border: 3px solid #FF0000; 
+            border-radius: 12px;
+            text-align: center;
+            color: #fff;
+            z-index: 11;
+        }
+        #interaction-prompt {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            background: rgba(255, 255, 0, 0.9);
+            color: #000;
+            font-weight: bold;
+            border-radius: 5px;
+            display: none; /* Hidden by default */
+            z-index: 12;
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse {
+            from { opacity: 0.8; }
+            to { opacity: 1; }
+        }
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: rgba(255, 0, 0, 0.8);
+            transform: translate(-50%, -50%);
+            pointer-events: none; 
+            z-index: 10;
+        }
+
+        /* --- Mission Panel Styles --- */
+        #mission-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            max-width: 900px;
+            height: 70%;
+            background-color: #f7f7f7;
+            border: 5px solid #333;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+            z-index: 20; 
+            display: none; /* Hidden by default */
+            flex-direction: row;
+            padding: 15px;
+        }
+        #mission-list {
+            width: 35%;
+            border-right: 2px solid #ccc;
+            padding-right: 15px;
+            overflow-y: auto;
+        }
+        .mission-item {
+            padding: 12px;
+            margin-bottom: 8px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            font-weight: bold;
+        }
+        .mission-item:hover {
+            background-color: #ffe0b2; /* Light orange highlight */
+        }
+        .mission-unlocked {
+            opacity: 1 !important;
+            cursor: pointer !important;
+        }
+        #mission-details {
+            width: 65%;
+            padding-left: 20px;
+        }
+        #close-mission {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #cc0000;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            padding: 8px 15px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        #close-mission:hover {
+            background: #ff4444;
+        }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div class="hud-line">Status: <span id="status" class="value" style="color:#0000FF;">On Foot</span></div>
+        <div class="hud-line">Health: <span id="health-value" class="value" style="color:#00FF00;">100 %</span></div>
+        <div class="hud-line">Money: $<span id="money" class="value" style="color:#008000;">0</span></div>
+        <div class="hud-line">Wanted: <span id="wanted-level" class="value" style="color:#000000;">0</span>/5</div>
+        <div class="hud-line">Mission: <span id="mission-status" class="value" style="color:#008000;">1</span></div>
+        <div class="hud-line">Weapon: <span id="weapon-status" class="value" style="color:#000000;">Pistol</span></div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="interaction-prompt">PRESS [E] TO INTERACT</div>
+
+    <div id="instructions">
+        <h2>CRIME CITY LITE</h2>
+        <p>Click to Lock View and Start Game</p>
+        <hr style="border-color: #ff0000; width: 80%; margin: 10px auto;">
+        <p><strong>Movement:</strong> WASD</p>
+        <p><strong>Jump:</strong> SPACE</p>
+        <p><strong>Shoot (Targets/Cops):</strong> Left Click</p>
+        <p><strong>Interact (Car/Shop):</strong> E</p>
+        <p style="color: #ffcc00;">*Press [M] for Missions</p>
+        <p style="color: #ffcc00;">*Escape key to unlock mouse.</p>
+    </div>
+
+    <!-- MISSION PANEL -->
+    <div id="mission-panel">
+        <button id="close-mission" onclick="toggleMissionPanel()">X Close</button>
+        <div id="mission-list">
+            <h2 style="margin-top: 0; border-bottom: 2px solid #ccc; padding-bottom: 10px;">Available Missions</h2>
+            <div class="mission-item mission-unlocked" id="mission-1" onclick="showMissionDetails(1)">1. The Debt Collector</div>
+            <div class="mission-item" id="mission-2" onclick="showMissionDetails(2)" style="opacity: 0.5; cursor: default;">2. The Meetup</div>
+            <div class="mission-item" id="mission-3" onclick="showMissionDetails(3)" style="opacity: 0.5; cursor: default;">3. The Vault</div>
+            <div class="mission-item" id="mission-4" onclick="showMissionDetails(4)" style="opacity: 0.5; cursor: default;">4. The Factory Trap</div>
+            <div class="mission-item" id="mission-5" onclick="showMissionDetails(5)" style="opacity: 0.5; cursor: default;">5. The Getaway</div>
+        </div>
+        <div id="mission-details">
+            <h2 style="margin-top: 0;">Mission Details</h2>
+            <p style="color: #777;">Select a mission from the list on the left to view the briefing.</p>
+        </div>
+    </div>
+
+    <script type="module">
+        // Three.js Global Variables
+        let camera, scene, renderer, controls;
+        let raycaster;
+        let moveForward = false;
+        let moveBackward = false;
+        let moveLeft = false;
+        let moveRight = false;
+        let canJump = false;
+
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+        let worldY = 0; 
+        const roadHeight = 0.1; 
+        const copDamage = 5;
+
+        // Game State Variables
+        const initialSpeed = 1000;
+        const carSpeed = 3000;
+        let currentSpeed = initialSpeed;
+        let isDriving = false;
+        let wantedLevel = 0;
+        let money = 0;
+        let health = 100;
+        const maxHealth = 100;
+        const maxWanted = 5;
+        const npcsToSpawn = 10;
+        const copCount = 5;
+        const vehicleCount = 3; 
+
+        // Mission State Variables
+        let isMissionPanelOpen = false;
+        let currentMission = 1; 
+        let isCityVisible = true;
+        
+        // M2 Assets
+        let targetNPC = null; 
+        const gasStationPosition = new THREE.Vector3(50, 0, 50); 
+        let gasStationObject = null;
+        
+        // M3 Assets
+        let shotgunAcquired = false;
+        let currentWeaponDamage = 1; // 1 (Pistol) or 5 (Shotgun)
+        const shotgunPrice = 150;
+        const weaponShopPosition = new THREE.Vector3(0, 0, 0);
+        let weaponShopObject = null;
+        let armoredCar = null;
+        const armoredCarPosition = new THREE.Vector3(100, 0, 100);
+
+        // M4 Escape Assets
+        let inEscapeHouse = false;
+        let houseObjects = [];
+        let escapeKeyObject = null;
+        let hasEscapeKey = false;
+        let lockedDoorObject = null;
+        const escapeHouseSize = 50; 
+
+        // M5 Final Mission
+        const escapeBoundaryZ = -980;
+        
+        // Game Entities
+        const npcs = []; 
+        const cops = []; 
+        const vehicles = [];
+        const cityObjects = []; // To store all city elements for easy visibility toggle
+
+        // DOM elements
+        const instructions = document.getElementById('instructions');
+        const hudStatus = document.getElementById('status');
+        const hudHealthValue = document.getElementById('health-value');
+        const hudMoney = document.getElementById('money');
+        const hudWanted = document.getElementById('wanted-level');
+        const hudMissionStatus = document.getElementById('mission-status');
+        const hudWeaponStatus = document.getElementById('weapon-status');
+        const interactionPrompt = document.getElementById('interaction-prompt');
+
+        // --- Utility Functions ---
+
+        /**
+         * Converts RGB values (0-255) to a single hex color integer.
+         */
+        function rgbToHex(r, g, b) {
+            return (r << 16) + (g << 8) + b;
+        }
+
+        /**
+         * Toggles the visibility of the mission panel and handles controls locking.
+         */
+        window.toggleMissionPanel = function() { 
+            isMissionPanelOpen = !isMissionPanelOpen;
+            const panel = document.getElementById('mission-panel');
+            panel.style.display = isMissionPanelOpen ? 'flex' : 'none';
+            
+            if (isMissionPanelOpen) {
+                controls.unlock(); 
+            } else {
+                if(instructions.style.display === 'none') {
+                    controls.lock();
+                }
+            }
+        }
+        
+        /**
+         * Displays the details for a selected mission.
+         */
+        window.showMissionDetails = function(missionId) {
+            const detailsElement = document.getElementById('mission-details');
+            
+            // Check if mission is unlocked
+            if (missionId === 2 && currentMission < 2) {
+                detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #777;">Mission 2 - Locked</h3><p style="color: #555;">Complete Mission 1 (Collect $100) to unlock this briefing.</p>`;
+                return;
+            } else if (missionId === 3 && currentMission < 3) {
+                 detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #777;">Mission 3 - Locked</h3><p style="color: #555;">Complete Mission 2 (Eliminate the target) to unlock this briefing.</p>`;
+                return;
+            } else if (missionId === 4 && currentMission < 4) {
+                 detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #777;">Mission 4 - Locked</h3><p style="color: #555;">Complete Mission 3 (Steal $1000) to unlock this briefing.</p>`;
+                return;
+            } else if (missionId === 5 && currentMission < 5) {
+                 detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #777;">Mission 5 - Locked</h3><p style="color: #555;">Complete Mission 4 (Escape the house) to unlock this briefing.</p>`;
+                return;
+            }
+
+            if (missionId === 1) {
+                detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #cc0000;">1. The Debt Collector</h3><p style="color: #333; line-height: 1.5;">Objective: Collect $100. (Current: $${money})</p>`;
+            } else if (missionId === 2) {
+                detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #008000;">2. The Meetup</h3><p style="color: #333; line-height: 1.5;">I heard you stole $100. That guy was weird. Meet us at the **Gas Station** to talk.</p><p style="font-size: 0.875rem; margin-top: 1rem; color: #cc0000;">**Objective:** Eliminate the guy at the Gas Station (Look for the **Purple** target near **(50, 50)**).</p>`;
+            } else if (missionId === 3) {
+                 detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #8B4513;">3. The Vault</h3><p style="color: #333; line-height: 1.5;">You gave me $100, but my car isn't fixed. You better get me **$1000**. First, **buy a shotgun** ($${shotgunPrice}) and then find the **armored cash transport car**.</p><p style="font-size: 0.875rem; margin-top: 1rem; color: #cc0000;">**Objective:** Destroy the Armored Car and steal $1000.</p>`;
+            } else if (missionId === 4) {
+                 detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #FF0000;">4. The Factory Trap</h3><p style="color: #333; line-height: 1.5;">You got the money, but the deal was a trap. You've been kidnapped and locked in a house!</p><p style="font-size: 0.875rem; margin-top: 1rem; color: #cc0000;">**Objective:** Find the hidden **Escape Key** and use it to unlock the door. Escape the house.</p>`;
+            } else if (missionId === 5) {
+                detailsElement.innerHTML = `<h3 style="font-size: 1.5rem; color: #0000FF;">5. The Getaway</h3><p style="color: #333; line-height: 1.5;">What am I doing? The money isn't worth it. I must leave the city before the cops find me again.</p><p style="font-size: 0.875rem; margin-top: 1rem; color: #cc0000;">**Objective:** Get into a car and drive beyond the **Northern City Boundary (Z < -980)** to escape.</p>`;
+            }
+        }
+
+        /**
+         * Brief popup notification for mission updates.
+         */
+        function showNotification(message) {
+            const prompt = document.getElementById('interaction-prompt');
+            prompt.textContent = message;
+            prompt.style.backgroundColor = 'rgba(0, 255, 0, 0.9)'; 
+            prompt.style.display = 'block';
+            
+            setTimeout(() => {
+                prompt.style.display = 'none';
+                prompt.style.backgroundColor = 'rgba(255, 255, 0, 0.9)'; 
+            }, 5000); 
+        }
+
+        /**
+         * Spawns the unique target NPC for Mission 2.
+         */
+        function spawnTargetNPC() {
+            if (targetNPC) return; 
+            const targetGeometry = new THREE.CylinderGeometry(2.5, 2.5, 9, 8);
+            const targetMaterial = new THREE.MeshLambertMaterial({ color: 0x800080 }); // Purple Target 
+
+            targetNPC = new THREE.Mesh(targetGeometry, targetMaterial);
+            targetNPC.position.set(gasStationPosition.x + 10, 4.5 + worldY + roadHeight, gasStationPosition.z + 5);
+            targetNPC.userData = { type: 'target', health: 1, isMissionTarget: true };
+            targetNPC.castShadow = true;
+            scene.add(targetNPC);
+            npcs.push(targetNPC); 
+        }
+        
+        /**
+         * Creates the Armored Cash Transport Car for Mission 3.
+         */
+        function createArmoredCar() {
+            if (armoredCar) return;
+            const carGeometry = new THREE.BoxGeometry(8, 6, 15);
+            const carMaterial = new THREE.MeshLambertMaterial({ color: 0x111111 }); // Black/Dark Gray
+
+            armoredCar = new THREE.Mesh(carGeometry, carMaterial);
+            armoredCar.position.set(armoredCarPosition.x, 3 + worldY + roadHeight, armoredCarPosition.z);
+            armoredCar.userData = { type: 'armored', health: 10, maxHealth: 10, isTarget: true };
+            armoredCar.castShadow = true;
+            scene.add(armoredCar);
+            npcs.push(armoredCar); 
+        }
+
+        /**
+         * Creates the Gas Station landmark.
+         */
+        function createGasStation(position) {
+            const group = new THREE.Group();
+            group.position.set(position.x, position.y + roadHeight, position.z); 
+            
+            // 1. Service Building 
+            const buildingGeo = new THREE.BoxGeometry(20, 10, 15);
+            const buildingMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 }); 
+            const building = new THREE.Mesh(buildingGeo, buildingMat);
+            building.position.y = 10 / 2;
+            building.castShadow = true;
+            group.add(building);
+
+            // 2. Canopy / Pump Area
+            const canopyGeo = new THREE.BoxGeometry(30, 1, 25);
+            const canopyMat = new THREE.MeshLambertMaterial({ color: 0xFFFFFF }); 
+            const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+            canopy.position.set(0, 10 + 0.5, 5); 
+            canopy.castShadow = true;
+            group.add(canopy);
+            
+            // 3. Pump 
+            const pumpMat = new THREE.MeshLambertMaterial({ color: 0xFF0000 }); 
+            for (let i = -1; i <= 1; i += 2) {
+                const pumpGeo = new THREE.CylinderGeometry(1.5, 1.5, 4, 16);
+                const pump = new THREE.Mesh(pumpGeo, pumpMat);
+                pump.position.set(i * 6, 4 / 2, 0);
+                group.add(pump);
+            }
+            
+            group.visible = false; 
+            scene.add(group);
+            return group;
+        }
+        
+        /**
+         * Creates the Weapon Shop landmark for buying the shotgun.
+         */
+        function createWeaponShop(position) {
+            const shopHeight = 15;
+            const shopGeo = new THREE.BoxGeometry(10, shopHeight, 10);
+            const shopMat = new THREE.MeshLambertMaterial({ color: 0x303030 }); // Dark, mysterious shop
+            
+            const shop = new THREE.Mesh(shopGeo, shopMat);
+            shop.position.set(position.x, shopHeight / 2 + worldY + roadHeight, position.z);
+            shop.userData = { type: 'shop', action: 'buy_shotgun', price: shotgunPrice };
+            shop.castShadow = true;
+            shop.receiveShadow = true;
+            shop.visible = false;
+            
+            scene.add(shop);
+            return shop;
+        }
+        
+        /**
+         * Creates the confined house environment for Mission 4 escape.
+         */
+        function createEscapeHouse() {
+            const houseGroup = new THREE.Group();
+            const wallColor = 0x808080; 
+            const floorColor = 0x663300; 
+            const height = 15;
+            const thickness = 1;
+            
+            // 1. Floor
+            const floorGeo = new THREE.BoxGeometry(escapeHouseSize, thickness, escapeHouseSize);
+            const floorMat = new THREE.MeshLambertMaterial({ color: floorColor });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.position.set(0, thickness / 2, 0);
+            houseGroup.add(floor);
+            
+            // 2. Walls (Left, Right, Back)
+            const wallGeoH = new THREE.BoxGeometry(escapeHouseSize, height, thickness);
+            const wallGeoV = new THREE.BoxGeometry(thickness, height, escapeHouseSize + thickness);
+            const wallMat = new THREE.MeshLambertMaterial({ color: wallColor });
+            
+            // Left Wall
+            const wallLeft = new THREE.Mesh(wallGeoV, wallMat);
+            wallLeft.position.set(-escapeHouseSize / 2, height / 2 + thickness, 0);
+            houseGroup.add(wallLeft);
+            
+            // Right Wall
+            const wallRight = new THREE.Mesh(wallGeoV, wallMat);
+            wallRight.position.set(escapeHouseSize / 2, height / 2 + thickness, 0);
+            houseGroup.add(wallRight);
+
+            // Back Wall
+            const wallBack = new THREE.Mesh(wallGeoH, wallMat);
+            wallBack.position.set(0, height / 2 + thickness, -escapeHouseSize / 2);
+            houseGroup.add(wallBack);
+            
+            // 3. Door (Front Wall with a gap for the door)
+            // Left segment of the front wall
+            const wallFrontLeftGeo = new THREE.BoxGeometry(escapeHouseSize * 0.4, height, thickness);
+            const wallFrontLeft = new THREE.Mesh(wallFrontLeftGeo, wallMat);
+            wallFrontLeft.position.set(-escapeHouseSize * 0.3, height / 2 + thickness, escapeHouseSize / 2);
+            houseGroup.add(wallFrontLeft);
+
+            // Right segment of the front wall
+            const wallFrontRightGeo = new THREE.BoxGeometry(escapeHouseSize * 0.4, height, thickness);
+            const wallFrontRight = new THREE.Mesh(wallFrontRightGeo, wallMat);
+            wallFrontRight.position.set(escapeHouseSize * 0.3, height / 2 + thickness, escapeHouseSize / 2);
+            houseGroup.add(wallFrontRight);
+            
+            // The Locked Door (in the center)
+            const doorGeo = new THREE.BoxGeometry(escapeHouseSize * 0.2, height, thickness * 2);
+            const doorMat = new THREE.MeshLambertMaterial({ color: 0x301900 }); 
+            lockedDoorObject = new THREE.Mesh(doorGeo, doorMat);
+            lockedDoorObject.position.set(0, height / 2 + thickness, escapeHouseSize / 2 - 0.5);
+            lockedDoorObject.userData = { type: 'door', locked: true };
+            houseGroup.add(lockedDoorObject);
+
+            // 4. Escape Key (Hidden on a table/crate)
+            const keyTableGeo = new THREE.BoxGeometry(5, 5, 5);
+            const keyTableMat = new THREE.MeshLambertMaterial({ color: 0x4A6C6F });
+            const keyTable = new THREE.Mesh(keyTableGeo, keyTableMat);
+            keyTable.position.set(escapeHouseSize / 2 - 10, 5 / 2 + thickness, -escapeHouseSize / 2 + 10);
+            houseGroup.add(keyTable);
+
+            const keyGeo = new THREE.TorusGeometry(1, 0.2, 8, 16);
+            const keyMat = new THREE.MeshLambertMaterial({ color: 0xFFD700 }); 
+            escapeKeyObject = new THREE.Mesh(keyGeo, keyMat);
+            escapeKeyObject.rotation.x = Math.PI / 2;
+            escapeKeyObject.position.set(keyTable.position.x, 5 + thickness + 1, keyTable.position.z);
+            escapeKeyObject.userData = { type: 'key', action: 'pickup' };
+            houseGroup.add(escapeKeyObject);
+
+
+            houseObjects = houseGroup.children; 
+            scene.add(houseGroup);
+            return houseGroup;
+        }
+
+        /**
+         * Toggles visibility of city assets for the escape mission.
+         */
+        function setCityVisibility(visible) {
+            isCityVisible = visible;
+            cityObjects.forEach(obj => obj.visible = visible);
+            
+            if (visible) {
+                // Restore day lighting
+                scene.background = new THREE.Color(0x87CEEB); 
+                scene.fog = new THREE.Fog(scene.background, 1, 1000); 
+            } else {
+                // Dim lighting for house interior (or set to black, as done in init)
+                scene.background = new THREE.Color(0x222222); 
+                scene.fog = new THREE.Fog(scene.background, 1, 100); 
+            }
+        }
+        
+        /**
+         * Clears escape house and returns to city.
+         */
+        function returnToCity() {
+            inEscapeHouse = false;
+            
+            // Remove house objects from the scene
+            scene.traverse(object => {
+                if (object.userData.inHouse) {
+                    scene.remove(object);
+                }
+            });
+            houseObjects = [];
+            escapeKeyObject = null;
+            lockedDoorObject = null;
+            hasEscapeKey = false;
+
+            setCityVisibility(true);
+            
+            // Put player back near the factory/old position
+            controls.getObject().position.set(armoredCarPosition.x, 10 + worldY, armoredCarPosition.z);
+            
+            showNotification("ESCAPED! Welcome back to Crime City.");
+        }
+
+
+        /**
+         * Checks for mission completion triggers and asset spawning.
+         */
+        function checkMissionStatus() {
+            // --- Mission 1 Completion Check (Collect $100) ---
+            if (currentMission === 1 && money >= 100) {
+                currentMission = 2;
+                document.getElementById('mission-2').classList.add('mission-unlocked');
+                gasStationObject.visible = true;
+                spawnTargetNPC();
+                showNotification("NEW MISSION UNLOCKED: The Meetup! Check your missions [M] near (50, 50).");
+            }
+            
+            // --- Mission 2 Completion Check (Target killed) ---
+            if (currentMission === 2 && targetNPC && targetNPC.userData.health === 0) {
+                currentMission = 3; 
+                scene.remove(targetNPC);
+                targetNPC = null;
+                gasStationObject.visible = false;
+                
+                weaponShopObject.visible = true;
+                createArmoredCar();
+
+                document.getElementById('mission-3').classList.add('mission-unlocked');
+                showNotification("MISSION 2 COMPLETE. NEW MISSION: The Vault! Buy a shotgun at (0, 0).");
+            }
+            
+            // --- Mission 3 Completion Check (Armored Car destroyed) ---
+            if (currentMission === 3 && armoredCar && armoredCar.userData.health <= 0) {
+                currentMission = 4;
+                money += 1000;
+                
+                scene.remove(armoredCar);
+                armoredCar = null;
+                weaponShopObject.visible = false;
+
+                document.getElementById('mission-4').classList.add('mission-unlocked');
+                showNotification("MISSION 3 COMPLETE! You've been kidnapped... ESCAPE!");
+                
+                // --- START M4 ESCAPE ---
+                inEscapeHouse = true;
+                setCityVisibility(false);
+                createEscapeHouse();
+                
+                // Place player inside the house
+                controls.getObject().position.set(0, 10 + 1, 0); 
+                // --- END M4 ESCAPE START ---
+            }
+            
+            // --- Mission 4 Completion Check (Escaped the house) ---
+            if (currentMission === 4 && !inEscapeHouse) {
+                currentMission = 5; 
+                document.getElementById('mission-5').classList.add('mission-unlocked');
+                showNotification("MISSION 4 COMPLETE! FINAL MISSION: The Getaway. Find a car and drive North.");
+            }
+            
+            // --- Mission 5 Final Mission Check (Escape City Boundary) ---
+            if (currentMission === 5 && isDriving) {
+                if (controls.getObject().position.z < escapeBoundaryZ) {
+                    endGame("ESCAPED THE CITY!", true);
+                }
+            }
+
+
+            // Update HUD Mission Status
+            hudMissionStatus.textContent = currentMission;
+        }
+
+
+        /**
+         * Handles game state updates for the HUD.
+         */
+        function updateHUD() {
+            hudStatus.textContent = isDriving ? 'In Vehicle' : (inEscapeHouse ? 'Confined' : 'On Foot');
+            hudStatus.style.color = isDriving ? '#0000FF' : (inEscapeHouse ? '#FF0000' : '#000000');
+
+            // Health Update
+            const healthPercentage = (health / maxHealth) * 100;
+            const healthColor = healthPercentage > 30 ? '#00FF00' : (healthPercentage > 10 ? '#FFCC00' : '#FF0000');
+            hudHealthValue.textContent = `${health} %`;
+            hudHealthValue.style.color = healthColor;
+            
+            if (health <= 0) {
+                endGame("WASTED!", false);
+                return;
+            }
+
+            // Money and Wanted Update
+            hudMoney.textContent = money;
+            hudWanted.textContent = `${wantedLevel}`;
+            hudWanted.style.color = wantedLevel > 0 ? '#FF0000' : '#000000';
+            
+            // Weapon Status Update
+            hudWeaponStatus.textContent = shotgunAcquired ? 'Shotgun' : 'Pistol';
+            hudWeaponStatus.style.color = shotgunAcquired ? '#FF8C00' : '#000000';
+        }
+
+        /**
+         * Increases the wanted level.
+         */
+        function increaseWanted() {
+            if (wantedLevel < maxWanted) {
+                wantedLevel++;
+                updateHUD();
+            } else if (wantedLevel === maxWanted) {
+                console.log("Max Wanted Level reached!");
+            }
+        }
+
+        /**
+         * Simple game over state.
+         */
+        function endGame(message, success) {
+            controls.unlock();
+            instructions.style.display = 'block';
+            
+            const titleColor = success ? '#00FF00' : '#FF0000';
+            const endText = success ? `
+                <h1 style="color: ${titleColor};">MISSION COMPLETE: ${message}</h1>
+                <p>You successfully broke free from the life of crime.</p>
+                <p>Final Money: $<span class="value" style="color:#00ff00;">${money}</span></p>
+                <p>Refresh the page to start a new life.</p>
+            ` : `
+                <h1 style="color: ${titleColor};">GAME OVER: ${message}</h1>
+                <p>Final Money: $<span class="value" style="color:#00ff00;">${money}</span></p>
+                <p>Refresh the page to restart your life of crime.</p>
+            `;
+
+
+            instructions.innerHTML = endText;
+            cancelAnimationFrame(animateId);
+        }
+
+        // --- Three.js Setup ---
+
+        function init() {
+            scene = new THREE.Scene();
+            
+            // Initial daytime scene settings (will be overridden for M4)
+            scene.background = new THREE.Color(0x87CEEB); 
+            scene.fog = new THREE.Fog(scene.background, 1, 1000); 
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 1000);
+            camera.position.y = 10; 
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            controls = new THREE.PointerLockControls(camera, document.body);
+
+            const blocker = document.getElementById('instructions');
+            renderer.domElement.addEventListener('click', function () {
+                controls.lock();
+            });
+
+            controls.addEventListener('lock', function () {
+                blocker.style.display = 'none';
+            });
+
+            controls.addEventListener('unlock', function () {
+                if (!isMissionPanelOpen) {
+                    blocker.style.display = 'block';
+                }
+                moveForward = moveBackward = moveLeft = moveRight = false;
+            });
+
+            scene.add(controls.getObject());
+
+            // --- Lighting ---
+            scene.add(new THREE.AmbientLight(0x606060));
+            
+            const dirLight = new THREE.DirectionalLight(0xFFFFFF, 1.5); 
+            dirLight.position.set(100, 200, 100);
+            dirLight.castShadow = true;
+            dirLight.shadow.camera.left = -500;
+            dirLight.shadow.camera.right = 500;
+            dirLight.shadow.camera.top = 500;
+            dirLight.shadow.camera.bottom = -500;
+            dirLight.shadow.camera.near = 0.1;
+            dirLight.shadow.camera.far = 1000;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            scene.add(dirLight);
+
+            // --- World Generation ---
+
+            // Ground Plane
+            const groundGeometry = new THREE.PlaneGeometry(2000, 2000, 1, 1);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x1E701E }); 
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+            cityObjects.push(ground);
+            worldY = ground.position.y; 
+            
+            // Roads Grid
+            const roadMaterial = new THREE.MeshLambertMaterial({ color: 0x444444 }); 
+            const roadWidth = 20;
+            const roadSpacing = 100; 
+            const roadMapSize = 1000; 
+
+            for (let z = -roadMapSize; z <= roadMapSize; z += roadSpacing) {
+                const roadGeometry = new THREE.BoxGeometry(2000, roadHeight, roadWidth);
+                const road = new THREE.Mesh(roadGeometry, roadMaterial);
+                road.position.set(0, worldY + roadHeight / 2, z);
+                road.receiveShadow = true;
+                scene.add(road);
+                cityObjects.push(road);
+            }
+
+            for (let x = -roadMapSize; x <= roadMapSize; x += roadSpacing) {
+                const roadGeometry = new THREE.BoxGeometry(roadWidth, roadHeight, 2000);
+                const road = new THREE.Mesh(roadGeometry, roadMaterial);
+                road.position.set(x, worldY + roadHeight / 2, 0);
+                road.receiveShadow = true;
+                scene.add(road);
+                cityObjects.push(road);
+            }
+
+            // Houses
+            const houseColors = [0xAA4A44, 0x4A6C6F, 0x8C5F4D, 0xD4B8A6, 0x5D3C4A]; 
+            const blockStart = -950;
+            const houseOffset = 40; 
+            const numBlocks = 20;
+            
+            for (let i = 0; i < 30; i++) { 
+                const height = Math.random() * 20 + 10;
+                const width = Math.random() * 30 + 15;
+                const depth = Math.random() * 30 + 15;
+
+                const blockX = Math.floor(Math.random() * numBlocks) * roadSpacing + blockStart;
+                const blockZ = Math.floor(Math.random() * numBlocks) * roadSpacing + blockStart;
+                
+                const spawnX = blockX + Math.random() * houseOffset * 2 - houseOffset;
+                const spawnZ = blockZ + Math.random() * houseOffset * 2 - houseOffset;
+
+                const geometry = new THREE.BoxGeometry(width, height, depth);
+                const buildingMaterial = new THREE.MeshLambertMaterial({ color: houseColors[Math.floor(Math.random() * houseColors.length)] });
+                
+                const building = new THREE.Mesh(geometry, buildingMaterial);
+
+                building.position.x = spawnX;
+                building.position.z = spawnZ;
+                building.position.y = height / 2 + worldY;
+                building.castShadow = true;
+                building.receiveShadow = true;
+                scene.add(building);
+                cityObjects.push(building);
+            }
+
+            // Gas Station & Weapon Shop Setup
+            gasStationObject = createGasStation(gasStationPosition);
+            cityObjects.push(gasStationObject);
+
+            weaponShopObject = createWeaponShop(weaponShopPosition);
+            cityObjects.push(weaponShopObject);
+
+
+            // Targets (NPCs)
+            const npcGeometry = new THREE.CylinderGeometry(2, 2, 8, 8);
+            const npcMaterial = new THREE.MeshLambertMaterial({ color: rgbToHex(255, 60, 60) }); 
+            for (let i = 0; i < npcsToSpawn; i++) {
+                const blockX = Math.floor(Math.random() * numBlocks) * roadSpacing + blockStart;
+                const blockZ = Math.floor(Math.random() * numBlocks) * roadSpacing + blockStart;
+
+                const npc = new THREE.Mesh(npcGeometry, npcMaterial);
+                npc.position.set(
+                    blockX + Math.random() * 60 - 30, 
+                    4 + worldY + roadHeight,
+                    blockZ + Math.random() * 60 - 30
+                );
+                npc.userData = { type: 'npc', health: 1 };
+                npc.castShadow = true;
+                scene.add(npc);
+                npcs.push(npc);
+                cityObjects.push(npc);
+            }
+
+            // Cop Generation
+            const copGeometry = new THREE.CylinderGeometry(2.5, 2.5, 9, 8);
+            const copMaterial = new THREE.MeshLambertMaterial({ color: 0x0000FF }); 
+            for (let i = 0; i < copCount; i++) {
+                const spawnNearRoadX = Math.floor(Math.random() * 2) * roadSpacing - roadSpacing / 2;
+                const spawnNearRoadZ = Math.floor(Math.random() * 2) * roadSpacing - roadSpacing / 2;
+
+                const cop = new THREE.Mesh(copGeometry, copMaterial);
+                cop.position.set(
+                    spawnNearRoadX + Math.random() * 50 - 25,
+                    4.5 + worldY + roadHeight,
+                    spawnNearRoadZ + Math.random() * 50 - 25
+                );
+                cop.userData = { type: 'cop', health: 1, damageTimer: 0 };
+                cop.castShadow = true;
+                scene.add(cop);
+                cops.push(cop);
+                cityObjects.push(cop);
+            }
+
+            // Vehicles 
+            const vehicleMaterial = new THREE.MeshLambertMaterial({ color: rgbToHex(0, 100, 255) }); 
+            for (let i = 0; i < vehicleCount; i++) {
+                const vehicleGeometry = new THREE.BoxGeometry(6, 4, 12);
+                const vehicle = new THREE.Mesh(vehicleGeometry, vehicleMaterial);
+                
+                const roadSegmentX = Math.floor(Math.random() * numBlocks) * roadSpacing + blockStart;
+                const roadSegmentZ = Math.floor(Math.random() * numBlocks) * roadSpacing + blockStart;
+
+                vehicle.position.set(
+                    roadSegmentX + Math.random() * roadWidth - roadWidth/2, 
+                    2 + worldY + roadHeight,
+                    roadSegmentZ + Math.random() * roadWidth - roadWidth/2 
+                );
+                vehicle.userData = { type: 'vehicle' };
+                vehicle.castShadow = true;
+                scene.add(vehicle);
+                vehicles.push(vehicle);
+                cityObjects.push(vehicle);
+            }
+
+            raycaster = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1), 0, 100);
+
+            // Event Listeners
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousedown', onMouseDown);
+
+            updateHUD();
+        }
+
+        // --- Cop AI Logic ---
+        function updateCops(delta) {
+            if (wantedLevel === 0 || health <= 0 || isMissionPanelOpen || inEscapeHouse) return; 
+
+            const playerPosition = controls.getObject().position;
+            const damageCooldown = 1.5 - (wantedLevel * 0.2); 
+            const copMoveSpeed = 25 * wantedLevel; 
+
+            cops.forEach(cop => {
+                if (!cop.userData.health) return; 
+
+                cop.lookAt(playerPosition.x, cop.position.y, playerPosition.z);
+                const distance = cop.position.distanceTo(playerPosition);
+                
+                // Shooting Logic
+                if (distance < 100) { 
+                    cop.userData.damageTimer = (cop.userData.damageTimer || 0) + delta;
+
+                    if (cop.userData.damageTimer >= damageCooldown) {
+                        health -= copDamage; 
+                        cop.userData.damageTimer = 0;
+                        
+                        cop.material.color.set(0xFF0000); 
+                        setTimeout(() => {
+                            if (cop.userData.health) cop.material.color.set(0x0000FF);
+                        }, 100);
+
+                        updateHUD();
+                    }
+                }
+                
+                // Movement Logic (Chase)
+                if (distance > 15) {
+                    cop.translateZ(copMoveSpeed * delta);
+                }
+            });
+        }
+
+
+        // --- Event Handlers ---
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onKeyDown(event) {
+            if (event.code === 'KeyM') {
+                window.toggleMissionPanel(); 
+                return;
+            }
+
+            if (!controls.isLocked) return;
+
+            switch (event.code) {
+                case 'KeyW': moveForward = true; break;
+                case 'KeyS': moveBackward = true; break;
+                case 'KeyA': moveLeft = true; break;
+                case 'KeyD': moveRight = true; break;
+                case 'Space':
+                    if (canJump === true) velocity.y += 150;
+                    canJump = false;
+                    break;
+                case 'KeyE': 
+                    if (controls.isLocked) checkInteraction();
+                    break;
+            }
+        }
+
+        function onKeyUp(event) {
+            if (!controls.isLocked) return;
+            switch (event.code) {
+                case 'KeyW': moveForward = false; break;
+                case 'KeyS': moveBackward = false; break;
+                case 'KeyA': moveLeft = false; break;
+                case 'KeyD': moveRight = false; break;
+            }
+        }
+
+        function onMouseDown(event) {
+            if (!controls.isLocked) return;
+            if (event.button === 0 && !inEscapeHouse) { // Left click to shoot (only outside)
+                shoot();
+            }
+        }
+
+        /**
+         * Core shooting logic using Raycasting.
+         */
+        function shoot() {
+            if (inEscapeHouse) return; // Cannot shoot in the house
+            
+            raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+            
+            // Targets: NPCs, Cops, Armored Car (Target type is also in npcs list)
+            const targets = [...npcs.filter(n => n.visible), ...cops.filter(c => c.userData.health > 0)];
+
+            const intersects = raycaster.intersectObjects(targets);
+
+            if (intersects.length > 0) {
+                const hitObject = intersects[0].object;
+                const userData = hitObject.userData;
+                const type = userData.type;
+
+                // Armored Car Logic
+                if (type === 'armored' && userData.health > 0) {
+                    if (shotgunAcquired) {
+                        userData.health -= currentWeaponDamage; 
+                        
+                        hitObject.material.color.set(0xFFCC00); 
+                        setTimeout(() => {
+                            if (userData.health > 0) hitObject.material.color.set(0x111111);
+                        }, 100);
+
+                        increaseWanted();
+                        checkMissionStatus();
+                    } else {
+                        showNotification("The Armored Car is too strong! You need a Shotgun!");
+                    }
+                    return;
+                }
+                
+                // Generic Target Logic (NPCs & M2 Target)
+                if ((type === 'npc' || type === 'target') && userData.health > 0) {
+                    userData.health = 0;
+                    
+                    money += (type === 'npc' ? (50 + Math.floor(Math.random() * 50)) : 100); 
+                    
+                    if (type === 'npc') {
+                        scene.remove(hitObject);
+                    } else if (type === 'target') {
+                        hitObject.material.color.set(0x000000); 
+                    }
+
+                    increaseWanted();
+                    updateHUD();
+                    checkMissionStatus(); 
+
+                // Cop Logic
+                } else if (type === 'cop' && userData.health > 0) {
+                    userData.health = 0;
+                    hitObject.material.color.set(0x444444); 
+
+                    money += 100;
+                    wantedLevel = Math.min(maxWanted, wantedLevel + 2); 
+                    updateHUD();
+                }
+            }
+        }
+
+        /**
+         * Checks for interaction with vehicles, shops, and house items when 'E' is pressed.
+         */
+        function checkInteraction() {
+            const playerPosition = controls.getObject().position;
+            const interactionRadius = 15;
+            let targetObject = null;
+            let targetDistance = Infinity;
+
+            // 1. In Escape House Mode
+            if (inEscapeHouse) {
+                // Check Key
+                if (escapeKeyObject) {
+                    const dist = playerPosition.distanceTo(escapeKeyObject.position);
+                    if (dist < 10 && !hasEscapeKey) {
+                        targetObject = escapeKeyObject;
+                        targetDistance = dist;
+                    }
+                }
+                // Check Door
+                if (lockedDoorObject) {
+                    const dist = playerPosition.distanceTo(lockedDoorObject.position);
+                    if (dist < 10) {
+                        if (targetObject === null || dist < targetDistance) {
+                             targetObject = lockedDoorObject;
+                        }
+                    }
+                }
+                
+                if (targetObject) {
+                    const userData = targetObject.userData;
+                    
+                    if (userData.type === 'key') {
+                        scene.remove(targetObject);
+                        escapeKeyObject = null;
+                        hasEscapeKey = true;
+                        showNotification("Escape Key found! Now find the door.");
+                    } else if (userData.type === 'door') {
+                        if (userData.locked) {
+                            if (hasEscapeKey) {
+                                userData.locked = false;
+                                lockedDoorObject.material.color.set(0x00FF00); // Door is unlocked
+                                showNotification("Door Unlocked! PRESS [E] to escape.");
+                            } else {
+                                showNotification("Door is locked! Find the key first.");
+                            }
+                        } else {
+                            // Door is unlocked, escape!
+                            returnToCity();
+                            checkMissionStatus();
+                        }
+                    }
+                }
+                
+                return;
+            }
+
+
+            // 2. Open World Mode (Vehicle/Shop)
+
+            // Exit Vehicle
+            if (isDriving) {
+                isDriving = false;
+                currentSpeed = initialSpeed;
+                updateHUD();
+                return;
+            }
+            
+            // Weapon Shop Interaction
+            if (weaponShopObject && weaponShopObject.visible) {
+                const distance = playerPosition.distanceTo(weaponShopObject.position);
+                if (distance < interactionRadius) {
+                    const shopData = weaponShopObject.userData;
+                    if (shopData.action === 'buy_shotgun' && !shotgunAcquired) {
+                        if (money >= shopData.price) {
+                            money -= shopData.price;
+                            shotgunAcquired = true;
+                            currentWeaponDamage = 5; 
+                            showNotification(`Shotgun Acquired! -$${shopData.price}`);
+                            updateHUD();
+                            return;
+                        } else {
+                            showNotification(`Need $${shopData.price} to buy the Shotgun!`);
+                            return;
+                        }
+                    } else if (shotgunAcquired) {
+                        showNotification("You already have the Shotgun!");
+                        return;
+                    }
+                }
+            }
+            
+            // Enter Vehicle
+            for (const vehicle of vehicles) {
+                const distance = playerPosition.distanceTo(vehicle.position);
+                if (distance < 10 && vehicle.visible) {
+                    isDriving = true;
+                    currentSpeed = carSpeed;
+                    
+                    // Hide other elements to simulate being in the car
+                    vehicles.forEach(v => v.visible = true); 
+                    vehicle.visible = false; 
+
+                    controls.getObject().position.copy(vehicle.position);
+                    controls.getObject().position.y = vehicle.position.y + 10; 
+                    
+                    updateHUD();
+                    break;
+                }
+            }
+        }
+
+
+        // --- Animation Loop ---
+
+        let prevTime = performance.now();
+        let animateId;
+
+        function animate() {
+            animateId = requestAnimationFrame(animate);
+
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+
+            if (controls.isLocked) {
+                checkMissionStatus(); 
+
+                updateCops(delta);
+
+                // Movement physics
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+                velocity.y -= 9.8 * 100.0 * delta; 
+
+                direction.z = Number(moveForward) - Number(moveBackward);
+                direction.x = Number(moveRight) - Number(moveLeft);
+                direction.normalize(); 
+
+                if (moveForward || moveBackward) velocity.z -= direction.z * currentSpeed * delta;
+                if (moveLeft || moveRight) velocity.x -= direction.x * currentSpeed * delta;
+
+                controls.moveRight(-velocity.x * delta);
+                controls.moveForward(-velocity.z * delta);
+                controls.getObject().position.y += (velocity.y * delta);
+
+                // Collision/Boundary Logic
+                let floorY = (inEscapeHouse ? 1 + 0.5 : 10) + worldY; 
+                if (controls.getObject().position.y < floorY) {
+                    velocity.y = 0;
+                    controls.getObject().position.y = floorY;
+                    canJump = true;
+                }
+                
+                // M4 House Boundary Check
+                if (inEscapeHouse) {
+                    const halfSize = escapeHouseSize / 2 - 3; // Keep player 3 units away from walls
+                    const playerPos = controls.getObject().position;
+
+                    playerPos.x = Math.max(-halfSize, Math.min(halfSize, playerPos.x));
+                    playerPos.z = Math.max(-halfSize, Math.min(halfSize, playerPos.z));
+
+                    // Door Check - allow passage if unlocked
+                    if (lockedDoorObject && !lockedDoorObject.userData.locked) {
+                        if (playerPos.z > halfSize - 1) { // Player is near the front wall
+                            // Teleport out/escape
+                            returnToCity();
+                            checkMissionStatus();
+                            return;
+                        }
+                    }
+                }
+
+                // Interaction Check (Visual Prompt)
+                let promptVisible = false;
+                let promptMessage = 'PRESS [E] TO INTERACT';
+                const playerPosition = controls.getObject().position;
+
+                if (inEscapeHouse) {
+                    // M4 Interaction Prompts
+                    if (escapeKeyObject && !hasEscapeKey) {
+                        const dist = playerPosition.distanceTo(escapeKeyObject.position);
+                        if (dist < 10) {
+                            promptMessage = "PRESS [E] TO PICK UP KEY";
+                            promptVisible = true;
+                        }
+                    } else if (lockedDoorObject) {
+                         const dist = playerPosition.distanceTo(lockedDoorObject.position);
+                        if (dist < 10) {
+                            promptMessage = lockedDoorObject.userData.locked ? "PRESS [E] TO UNLOCK DOOR" : "PRESS [E] TO ESCAPE";
+                            promptVisible = true;
+                        }
+                    }
+                } else if (!isDriving) {
+                    // Open World Interaction Prompts
+
+                    // Check for Weapon Shop
+                    if (weaponShopObject && weaponShopObject.visible) {
+                        const distance = playerPosition.distanceTo(weaponShopObject.position);
+                        if (distance < 15) {
+                            promptMessage = shotgunAcquired ? "Shotgun acquired. Mission Target at (100, 100)" : `PRESS [E] TO BUY SHOTGUN ($${shotgunPrice})`;
+                            promptVisible = true;
+                        }
+                    }
+                    
+                    // Check for Vehicle
+                    if (!promptVisible) {
+                        for (const vehicle of vehicles) {
+                            if (vehicle.visible) { 
+                                const distance = playerPosition.distanceTo(vehicle.position);
+                                if (distance < 15) {
+                                    promptMessage = 'PRESS [E] TO ENTER VEHICLE';
+                                    promptVisible = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } else if (isDriving) {
+                    promptMessage = 'PRESS [E] TO EXIT VEHICLE';
+                    promptVisible = true;
+                }
+
+
+                if (promptVisible) {
+                    interactionPrompt.textContent = promptMessage;
+                    interactionPrompt.style.display = 'block';
+                    interactionPrompt.style.backgroundColor = 'rgba(255, 255, 0, 0.9)';
+                } else if (interactionPrompt.style.backgroundColor !== 'rgba(0, 255, 0, 0.9)') { 
+                    interactionPrompt.style.display = 'none';
+                }
+            }
+
+            renderer.render(scene, camera);
+            prevTime = time;
+        }
+
+        // Initialize and start the game
+        window.onload = function () {
+            init();
+            animate();
+        };
+
+    </script>
+</body>
+</html>
